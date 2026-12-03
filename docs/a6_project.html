@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<!-- tells the browser this is an HTML5 page -->
+<html lang="en">
+<!-- head holds page settings and the libraries we load -->
+<head>
+  <!-- use UTF-8 text encoding -->
+  <meta charset="utf-8">
+  <!-- title shown in the browser tab -->
+  <title>A6 Light Painter</title>
+  <!-- load p5.js version 1.9.4 (p5.webserial is built for p5 1.x) -->
+  <script src="https://cdn.jsdelivr.net/npm/p5@1.9.4/lib/p5.min.js"></script>
+  <!-- load the p5.webserial library, which wraps the browser's Web Serial API -->
+  <script src="https://unpkg.com/@gohai/p5.webserial@^1/libraries/p5.webserial.js"></script>
+</head>
+<!-- body holds the visible page -->
+<body>
+  <!-- page heading -->
+  <h1>Light Painter</h1>
+  <!-- short instructions for the user -->
+  <p>Use Chrome or Edge. Click "Connect to Arduino," pick your Uno's port, then hold the button on the breadboard to paint. Move the mouse left/right to change color (watch the RGB LED!) and turn the knob to change brush size.</p>
+  <!-- load my sketch, which creates the canvas and the connect button -->
+  <script src="sketch.js"></script>
+</body>
+</html>

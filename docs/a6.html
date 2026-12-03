@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, maximum-scale=1.0" />
+
+    <title>Nithya Guduri's HCDE 439 Physical Computing Page!</title>
+
+    <link href="style.css" rel="stylesheet" type="text/css" />
+  </head>
+  <body>
+    <h1>Nithya Guduri's Assignment 6!</h1>
+    <div class="header">
+      <!-- PLACEHOLDER: header image for A6 (save it as docs/a6_header.jpg, or change the filename here) -->
+      <img src="a6_header.jpg" alt="Header image for assignment 6" />
+      <p>
+        Here is all the documentation for assignment 6! I made Light Painter, a drawing page where the Arduino controls the brush. The potentiometer sets the brush size and holding the pushbutton paints. Moving the mouse left and right changes the brush color, and the RGB LED on the breadboard shows that same color.
+      </p>
+    </div>
+
+    <!-- PROJECT LINK SECTION -->
+    <section class="assignment-section">
+      <h2>Project Files</h2>
+      <ul>
+        <li><a href="a6_project.html">a6_project.html</a>: the Light Painter page (works in Chrome or Edge)</li>
+        <li><a href="sketch.js">sketch.js</a>: the p5.js code</li>
+      </ul>
+      <p>
+        The LED is at full brightness while the button is held and dims when it's released. Press C to clear the canvas and S to save it as a PNG.
+      </p>
+    </section>
+
+    <!-- SCHEMATIC SECTION -->
+    <section class="assignment-section">
+      <h2>Circuit Schematic</h2>
+      <!-- PLACEHOLDER: SCHEMATIC IMAGE (save it as docs/a6_schematic.jpeg, or change the filename here) -->
+      <img src="a6_schematic.jpeg" alt="Schematic showing the Arduino Uno with a potentiometer on A0, a pushbutton on pin 2, and an RGB LED on pins 9, 10 and 11" style="max-width: 100%; height: auto;" />
+      <p class="caption">
+        The potentiometer is a voltage divider between 5V and GND with its middle leg on A0. The pushbutton goes from pin 2 to GND. It doesn't need a resistor because the code uses INPUT_PULLUP. Pins 9, 10 and 11 each go through a 220Ω resistor to the red, green and blue legs of the RGB LED, and the shared cathode goes to GND. I used those pins because they support PWM, so each color can fade from 0 to 255.
+      </p>
+    </section>
+
+    <!-- CALCULATIONS SECTION -->
+    <section class="assignment-section">
+      <h2>Calculations</h2>
+      <ul>
+        <li>
+          Potentiometer: <code>analogRead()</code> is 10-bit, so it returns 0–1023 for 0–5V. Voltage = reading × 5 / 1023, so a reading of 512 is about 2.5V (knob about halfway). The sketch maps 0–1023 to a brush size of 5–80 px.
+        </li>
+        <li>
+          Button: with the pull-up, pin 2 reads HIGH when released and LOW when pressed. The firmware sends 1 for pressed and 0 for released.
+        </li>
+        <li>
+          Mouse → color: mouse x (0–800 px) is mapped to a hue of 0–360°. p5 converts the hue to red, green and blue values (0–255 each) and sends them as <code>"r,g,b\n"</code>. <code>analogWrite(255)</code> keeps a pin on 100% of the time and 64 keeps it on about 25%. When the button is up, the values are multiplied by 0.25 to dim the LED.
+        </li>
+        <li>
+          LED resistors: red is (5V − 2V) / 220Ω ≈ 13.6 mA, and green and blue are (5V − 3V) / 220Ω ≈ 9.1 mA. Both are under the LED's 20 mA limit and the pin's 40 mA max.
+        </li>
+        <li>
+          Serial: the Arduino sends <code>"potValue,button\n"</code> every 30 ms (about 33 times per second). The page only sends a color when it changes, at most every 50 ms, so it doesn't overload the 9600 baud connection.
+        </li>
+      </ul>
+    </section>
+
+    <!-- PHYSICAL CIRCUIT IMAGE SECTION -->
+    <section class="assignment-section">
+      <h2>Physical Circuit</h2>
+      <img src="a6_circuit.jpg" alt="Breadboard setup with Arduino Uno, potentiometer, pushbutton, and RGB LED with three 220 ohm resistors" style="max-width: 100%; height: auto;" />
+      <p class="caption">
+        5V goes to the left + rail. Each − rail has its own jumper to a GND pin on the Arduino, so both sides share ground. The potentiometer has its outer legs on 5V and GND and its middle leg on A0. The pushbutton sits across the middle gap, with wires on diagonally opposite corners to pin 2 and GND. The RGB LED has its legs in order red, GND, green, blue. Each color leg goes through a 220Ω resistor across the gap to pins 9, 10 and 11, and the GND leg goes to the right − rail.
+      </p>
+    </section>
+
+    <!-- FIRMWARE CODE SECTION -->
+    <section class="assignment-section">
+      <h2>Firmware Code (.ino)</h2>
+      <pre><code>// A6: Talking to the Web — "Light Painter" firmware
+// Inputs:  potentiometer on A0 (brush size), pushbutton on pin 2 (pen down)
+// Output:  common-cathode RGB LED on PWM pins 9 (red), 10 (green), 11 (blue)
+// Arduino -&gt; web: sends "potValue,buttonState\n" about 33 times per second
+// Web -&gt; Arduino: receives "r,g,b\n" (each 0-255) and shows that color on the RGB LED
+
+// the potentiometer's middle leg is connected to analog pin A0
+const int potPin = A0;
+// one corner of the pushbutton is connected to digital pin 2
+const int buttonPin = 2;
+// the RGB LED's red leg (through a 220 ohm resistor) is on PWM pin 9
+const int redPin = 9;
+// the RGB LED's green leg (through a 220 ohm resistor) is on PWM pin 10
+const int greenPin = 10;
+// the RGB LED's blue leg (through a 220 ohm resistor) is on PWM pin 11
+const int bluePin = 11;
+
+// remembers the last time (in ms) we sent sensor data to the webpage
+unsigned long lastSendTime = 0;
+// how often (in ms) to send sensor data: 30 ms is about 33 messages per second
+const unsigned long sendInterval = 30;
+
+// runs once when the Arduino powers on or resets
+void setup() {
+  // start serial communication at 9600 baud (must match the baud rate in sketch.js)
+  Serial.begin(9600);
+  // only wait 50 ms for the rest of a number to arrive so parseInt() never stalls the loop for long
+  Serial.setTimeout(50);
+  // use the Arduino's built-in pull-up resistor: pin 2 reads HIGH when released, LOW when pressed
+  pinMode(buttonPin, INPUT_PULLUP);
+  // set the red LED pin as an output
+  pinMode(redPin, OUTPUT);
+  // set the green LED pin as an output
+  pinMode(greenPin, OUTPUT);
+  // set the blue LED pin as an output
+  pinMode(bluePin, OUTPUT);
+}
+
+// runs over and over after setup() finishes
+void loop() {
+  // ---------- 1. LISTEN: color from the webpage ----------
+  // check whether the webpage has sent any bytes
+  if (Serial.available() &gt; 0) {
+    // read the first number in the message (red, 0-255)
+    int r = Serial.parseInt();
+    // read the second number in the message (green, 0-255)
+    int g = Serial.parseInt();
+    // read the third number in the message (blue, 0-255)
+    int b = Serial.parseInt();
+    // only use the values if the message ended with a newline, i.e. it arrived complete
+    if (Serial.read() == '\n') {
+      // set red brightness; constrain keeps it in analogWrite's 0-255 range
+      analogWrite(redPin, constrain(r, 0, 255));
+      // set green brightness
+      analogWrite(greenPin, constrain(g, 0, 255));
+      // set blue brightness
+      analogWrite(bluePin, constrain(b, 0, 255));
+    }
+  }
+
+  // ---------- 2. TALK: sensor data to the webpage ----------
+  // only send if at least sendInterval ms have passed since the last send
+  if (millis() - lastSendTime &gt;= sendInterval) {
+    // remember when we sent this message
+    lastSendTime = millis();
+    // read the pot: 10-bit ADC gives 0 (0 V) to 1023 (5 V); volts = reading * 5.0 / 1023
+    int potValue = analogRead(potPin);
+    // pull-up wiring means LOW = pressed, so turn that into 1 (pressed) or 0 (released)
+    int buttonState = (digitalRead(buttonPin) == LOW) ? 1 : 0;
+    // send the pot reading
+    Serial.print(potValue);
+    // send a comma to separate the two values
+    Serial.print(",");
+    // send the button state followed by a newline so the webpage knows the message is complete
+    Serial.println(buttonState);
+  }
+}</code></pre>
+    </section>
+
+    <!-- CIRCUIT OPERATION SECTION -->
+    <section class="assignment-section">
+      <h2>Circuit Operation</h2>
+      <!-- PLACEHOLDER: OPERATION GIF (save it as docs/a6_operation.gif, or change the filename here) -->
+      <img src="a6_operation.gif" alt="Animated GIF of the Light Painter webpage and the RGB LED changing color together" style="max-width: 100%; height: auto;" />
+      <p class="caption">
+        Moving the mouse changes the brush color and the LED changes to match. Holding the button paints and brightens the LED, and turning the potentiometer changes the brush size.
+      </p>
+    </section>
+
+  </body>
+</html>
